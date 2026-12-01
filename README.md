@@ -94,7 +94,7 @@ An agent's status alone isn't enough. herdr can show an agent as idle while a ba
 2. **herdr shows the agent as idle or done.**
 3. **No command shells are running under the agent.** These are processes such as `zsh -c ...` or `bash -lc ...`, which is how Claude Code and Codex run commands, including background ones. Shells that existed before the task started don't count.
 
-Once all three hold, the tab name shows a countdown (`claude-review · closing 1:45`) and herdr shows a notification. If anything changes, for example the agent starts working again, the countdown resets.
+Once all three hold, the tab name shows a countdown (`claude-pr42 · closing 1:45`) and herdr shows a notification. If anything changes, for example the agent starts working again, the countdown resets.
 
 ## What happens when an agent finishes
 
@@ -113,7 +113,7 @@ Once the agents are done, your main agent lists what's left and asks whether to 
 
 **If removing a worktree would delete anything, you get a warning first.** The agent shows a highlighted callout listing those files, labeled as code, plans, docs, artifacts, or config. That covers uncommitted files, and also files git ignores, such as a generated `report.html` in a git-ignored `out/` folder. Git deletes ignored files during `worktree remove` without asking, so the skill treats them as at risk. Caches and dependency folders like `node_modules` and `.venv` don't count.
 
-> ⚠️ **`codex-review` has 3 files that removal would delete**
+> ⚠️ **`codex-pr42` has 3 files that removal would delete**
 > - `docs/migration-plan.md`: plan, uncommitted
 > - `src/retry.py`: code, uncommitted
 > - `out/report.html`: artifact, ignored by git

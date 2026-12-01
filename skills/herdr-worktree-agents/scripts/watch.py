@@ -70,9 +70,11 @@ def workspace_exists(ws_id):
     return "error" not in res
 
 
-def agent_status(name):
+def agent_status(pane_id):
+    # Target the pane, not the name: names are unique per herdr session, and
+    # after this agent exits its name can belong to another run's agent.
     try:
-        return herdr("agent", "get", name)["agent"]["agent_status"]
+        return herdr("agent", "get", pane_id)["agent"]["agent_status"]
     except HerdrError:
         return None  # agent exited or was replaced
 
@@ -131,7 +133,7 @@ def main():
             log("workspace is gone (closed by someone else); stopping")
             return
 
-        status = agent_status(name)
+        status = agent_status(meta["pane_id"])
         done = os.path.exists(meta["done_path"])
         busy = command_shells(meta["pane_id"]) - baseline
 

@@ -24,7 +24,7 @@ The scripts live in this skill's `scripts/` folder. Below, `<skill-dir>` means t
    - If the user explicitly asked for worktrees, separate tabs or workspaces, a bake-off, or this skill, continue.
    - Otherwise run `python3 -I <skill-dir>/scripts/config.py`. If `default_for_agents` is `true`, continue. If it is `false`, this skill is opt-in and the user hasn't opted in: start the agents with the herdr skill's sibling-pane default instead, and don't use anything below. If the output has `config_error`, tell the user their config file couldn't be read.
 
-2. **Pick a run id and agent names.** The run id groups agents started together, e.g. `pr42-1305`. Names must match `[a-z][a-z0-9_-]{0,31}` and be unique among live agents, e.g. `claude-review`, `codex-review`.
+2. **Pick a run id and agent names.** The run id groups agents started together, e.g. `pr42-1305`. Names must match `[a-z][a-z0-9_-]{0,31}` and be unique among **all** live agents in the herdr session, including agents from earlier runs whose tabs haven't closed yet. Put the run in the name so it can't clash, e.g. `claude-pr42`, `codex-pr42`, not `claude-review`.
 
 3. **Write each agent's task to a file** in your scratchpad. Write only the task. The script appends a completion contract that tells the agent where to put its report and when to mark itself done. For reviews, tell the agent not to push, comment on GitHub, or change files unless the user asked for that.
 
@@ -45,11 +45,13 @@ The scripts live in this skill's `scripts/` folder. Below, `<skill-dir>` means t
    - Model flags go after `--`. Claude: `-- --model sonnet`. Codex: `-- -m <model>`.
    - It prints JSON with `workspace_id`, `tab_id`, `pane_id`, `worktree_path`, `report_path`, `done_path`, and `saved_report`.
 
-5. **If spawn exits with code 3**, the agent is stuck on a startup dialog. The usual ones are a folder-trust prompt for a repo that agent hasn't trusted yet, and Claude's one-time warning for its permission-skipping mode under `--yolo`. Both Claude and Codex save folder trust at the main repo root, so a trust prompt normally appears only once per repo. Show the user the `screen` text and ask what to do. Never answer it yourself. After they decide, send the keys with `herdr agent send-keys <name> ...`, then rerun:
+5. **If spawn exits with code 3**, the agent is stuck on a startup dialog. The usual ones are a folder-trust prompt for a repo that agent hasn't trusted yet, and Claude's one-time warning for its permission-skipping mode under `--yolo`. Both Claude and Codex save folder trust at the main repo root, so a trust prompt normally appears only once per repo. Show the user the `screen` text and ask what to do. Never answer it yourself. After they decide, send the keys with `herdr agent send-keys <pane_id> ...` (the `pane_id` from spawn's output), then rerun:
 
    ```bash
    python3 -I <skill-dir>/scripts/spawn.py --run <run-id> --name <name> --continue
    ```
+
+   **If spawn exits with code 4**, another live agent already has that name, often one from an earlier run. Nothing was created. Rerun with a different name, such as the `suggested_name` in the output.
 
    **If spawn exits with code 1 and `"state": "start_failed"`**, the agent never started. The script already retried once, closed the empty tab, and removed the unused worktree, so rerun the same spawn command once. If it fails again, tell the user the `error` text. Don't use `--continue` for this; it only resumes an agent blocked on a dialog.
 
@@ -76,14 +78,14 @@ The scripts live in this skill's `scripts/` folder. Below, `<skill-dir>` means t
 
    Put the question at the end of the same message as your findings. **Every worktree with `has_work_at_risk: true` gets a warning callout before the question**, so the user can't miss it. Terminal chat can't set colors, so use the strongest Markdown signals available: a blockquote, a warning emoji, and bold. Use this shape:
 
-   > ⚠️ **`codex-review` has 3 files that removal would delete**
+   > ⚠️ **`codex-pr42` has 3 files that removal would delete**
    > - `docs/migration-plan.md`: plan, uncommitted
    > - `src/retry.py`: code, uncommitted
    > - `out/report.html`: artifact, ignored by git
    >
-   > Its 2 commits are safe either way; the branch `herdr/pr42-codex-review` is kept.
+   > Its 2 commits are safe either way; the branch `herdr/pr42-codex-pr42` is kept.
 
-   List up to 8 files per worktree, then "and N more." Mention commits only as reassurance; they are never deleted. Worktrees with nothing at risk go in one plain line, for example "`claude-review`: nothing would be lost."
+   List up to 8 files per worktree, then "and N more." Mention commits only as reassurance; they are never deleted. Worktrees with nothing at risk go in one plain line, for example "`claude-pr42`: nothing would be lost."
 
    Then ask one question with clear choices, such as: remove only the ones with nothing at risk, remove all including the flagged files, or keep everything. If your harness has a question tool, repeat the warning in the question text, because the dialog may hide your earlier message.
 
@@ -122,7 +124,7 @@ It also notifies the user once each time the agent gets blocked on a dialog, and
 - State: `jq .state ~/.local/state/herdr-agents/runs/<run>/<name>.json`. Values: `running`, `tab_closed`, `worktree_removed`, `agent_exited_unfinished`, `workspace_closed_externally`, `watch_timeout`, `close_failed:<code>`, `start_failed`.
 - Watcher log: `~/.local/state/herdr-agents/runs/<run>/<name>.log`.
 - To keep a tab open, kill its watcher (`watcher_pid` in the JSON).
-- To talk to a running agent, use the herdr skill's `agent prompt`, `agent read`, and `agent wait` with its name.
+- To talk to a running agent, use the herdr skill's `agent prompt`, `agent read`, and `agent wait` with its `pane_id` from the JSON. Don't use its name: herdr names are unique per session, and once an agent exits its name can belong to another run's agent.
 
 ## Rules
 

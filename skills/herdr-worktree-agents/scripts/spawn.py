@@ -8,7 +8,13 @@ of work is finished and a grace countdown expires. The worktree is kept;
 cleanup.py removes it once the user agrees.
 
 Exit codes: 0 started, 2 usage error, 3 agent blocked at startup (resolve the
-dialog with the user, then rerun with --continue), 1 other failure.
+dialog with the user, then rerun with --continue), 4 the name is already used by
+a live agent in this herdr session (nothing was created; pick another name),
+1 other failure.
+
+Agent names are unique per herdr session, not per run, so once an agent has
+started, every herdr call targets its pane ID. A name can point at a different,
+older agent; the pane ID cannot.
 """
 
 import argparse
@@ -82,9 +88,18 @@ def resolve_base(repo, base, pr, remote):
     return git(repo, "rev-parse", "--verify", f"{base or 'HEAD'}^{{commit}}")
 
 
-def agent_status(name):
+def agent_status(target):
+    """Status of the agent in a pane (pass the pane ID), or None if there is none."""
     try:
-        return herdr("agent", "get", name)["agent"]["agent_status"]
+        return herdr("agent", "get", target)["agent"]["agent_status"]
+    except HerdrError:
+        return None
+
+
+def name_holder(name):
+    """Pane ID of the live agent that already uses this name, or None."""
+    try:
+        return herdr("agent", "get", name)["agent"]["pane_id"]
     except HerdrError:
         return None
 
@@ -101,7 +116,7 @@ def start_agent(meta, start):
         meta.setdefault("start_errors", []).append(f"{e.code}: {e.message}")
         save_meta(meta)
     time.sleep(3)
-    status = agent_status(meta["name"])
+    status = agent_status(meta["pane_id"])
     if status in ("idle", "done"):
         return  # it started after all; only the readiness check failed
     if status == "blocked":
@@ -110,9 +125,9 @@ def start_agent(meta, start):
         herdr(*start)  # the pane is still a plain shell: try once more
         return
     # The agent is present but neither ready nor blocked (e.g. still loading).
-    herdr("agent", "wait", meta["name"], "--until", "idle", "--until", "blocked",
+    herdr("agent", "wait", meta["pane_id"], "--until", "idle", "--until", "blocked",
           "--timeout", "30000")
-    if agent_status(meta["name"]) == "blocked":
+    if agent_status(meta["pane_id"]) == "blocked":
         raise HerdrError("agent_not_ready", "agent is blocked during startup")
 
 
@@ -142,9 +157,9 @@ def send_prompt_and_watch(meta):
     text = task + CONTRACT.format(
         report=meta["report_path"], done=meta["done_path"], grace=meta["grace"]
     )
-    herdr("agent", "prompt", meta["name"], text)
+    herdr("agent", "prompt", meta["pane_id"], text)
     # Confirm the agent picked the prompt up; not fatal if it was very fast.
-    herdr("agent", "wait", meta["name"], "--until", "working", "--until", "blocked",
+    herdr("agent", "wait", meta["pane_id"], "--until", "working", "--until", "blocked",
           "--timeout", "20000", check=False)
 
     log = open(os.path.join(run_dir(meta["run_id"]), f"{meta['name']}.log"), "a")
@@ -194,7 +209,7 @@ def main():
         if meta.get("state") != "blocked_at_startup":
             fail("--continue only resumes an agent that was blocked at startup; "
                  f"this one is '{meta.get('state')}'", 2)
-        status = agent_status(a.name)
+        status = agent_status(meta["pane_id"])
         if status is None:
             fail("no agent is running in its pane any more. Close its tab with "
                  f"`herdr workspace close {meta['workspace_id']}`, then spawn again "
@@ -212,6 +227,15 @@ def main():
     prompt_file = os.path.abspath(a.prompt_file)
     if not os.path.isfile(prompt_file):
         fail(f"prompt file not found: {prompt_file}", 2)
+
+    # herdr names are unique across the whole session, so an agent from another
+    # run can already hold this one. Check before creating anything.
+    holder = name_holder(a.name)
+    if holder:
+        suggestion = f"{a.name}-{re.sub(r'[^a-z0-9_-]', '-', a.run.lower())}"[:32]
+        fail(f"the name '{a.name}' is already used by a live agent in pane {holder}, "
+             "possibly from another run. Nothing was created. Pick a name that includes "
+             f"the run, e.g. '{suggestion}'.", 4, name_taken_by=holder, suggested_name=suggestion)
 
     base_sha = resolve_base(repo, a.base, a.pr, a.remote)
     branch = a.branch or f"herdr/{a.run}-{a.name}"
@@ -263,7 +287,7 @@ def main():
         if e.code == "agent_not_ready":
             meta["state"] = "blocked_at_startup"
             save_meta(meta)
-            screen = herdr("agent", "read", a.name, "--source", "visible", check=False)
+            screen = herdr("agent", "read", meta["pane_id"], "--source", "visible", check=False)
             fail("agent is blocked at startup; show the user this dialog, resolve it with "
                  "`herdr agent send-keys`, then rerun with --continue", 3,
                  pane_id=meta["pane_id"], workspace_id=meta["workspace_id"],

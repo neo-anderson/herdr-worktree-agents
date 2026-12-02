@@ -18,6 +18,40 @@ CONFIG_PATH = os.path.join(
 )
 
 
+def agent_tab_open(meta):
+    """True while the agent's tab is still open. IDs are only unique within one
+    herdr session, so also confirm the agent's pane sits in its worktree."""
+    if meta.get("layout", "workspace") == "tab":
+        pane = herdr("pane", "get", meta["pane_id"], check=False)
+        if "error" in pane:
+            return False
+        cwd = pane.get("pane", {}).get("cwd")
+        if not cwd:
+            return True  # can't tell; err on the side of keeping it
+    else:
+        ws = herdr("workspace", "get", meta["workspace_id"], check=False)
+        if "error" in ws:
+            return False
+        panes = herdr("pane", "list", "--workspace", meta["workspace_id"], check=False)
+        if "error" in panes:
+            return True
+        cwds = [p.get("cwd") or "" for p in panes.get("panes", [])]
+        return any(_inside(c, meta["worktree_path"]) for c in cwds)
+    return _inside(cwd, meta["worktree_path"])
+
+
+def _inside(path, root):
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root + os.sep)
+
+
+def close_agent_tab(meta, check=True):
+    """Close the agent's tab (layout "tab") or its whole workspace (layout "workspace")."""
+    if meta.get("layout", "workspace") == "tab":
+        return herdr("tab", "close", meta["tab_id"], check=check)
+    return herdr("workspace", "close", meta["workspace_id"], check=check)
+
+
 def load_config():
     """The user's config file as a dict; empty if missing or Python < 3.11."""
     if not os.path.exists(CONFIG_PATH):

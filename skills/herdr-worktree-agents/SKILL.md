@@ -1,6 +1,6 @@
 ---
 name: herdr-worktree-agents
-description: "Start coding agents (Claude, Codex, or any herdr agent kind) through herdr, each in its own git worktree, opened as its own herdr workspace and tab. A watcher closes the tab 2 minutes after the agent's whole chain of work (including subagents and background tasks) is finished, and worktrees are kept until the user agrees to remove them. Use when the user asks for agents in their own worktrees, tabs, or workspaces, for a bake-off, or names this skill. Also load it whenever the user asks to run, spawn, or start agents in herdr (e.g. 'review this PR with Sonnet and Codex'): step 1 checks the user's config, and unless they opted in with `default_for_agents = true`, you go back to the herdr skill's sibling-pane default. Requires HERDR_ENV=1."
+description: "Start coding agents (Claude, Codex, or any herdr agent kind) through herdr, each in its own git worktree, opened as a new tab in the current herdr workspace. A watcher closes the tab 2 minutes after the agent's whole chain of work (including subagents and background tasks) is finished, and worktrees are kept until the user agrees to remove them. Use when the user asks for agents in their own worktrees, tabs, or workspaces, for a bake-off, or names this skill. Also load it whenever the user asks to run, spawn, or start agents in herdr (e.g. 'review this PR with Sonnet and Codex'): step 1 checks the user's config, and unless they opted in with `default_for_agents = true`, you go back to the herdr skill's sibling-pane default. Requires HERDR_ENV=1."
 ---
 
 # Agents in their own herdr worktrees
@@ -8,7 +8,7 @@ description: "Start coding agents (Claude, Codex, or any herdr agent kind) throu
 Each agent this skill starts gets:
 
 - its own branch and git worktree, so agents never share files with each other or with the user's checkout,
-- its own herdr workspace with one tab, labeled with the agent's name,
+- its own tab in the user's current herdr workspace, labeled with the agent's name (or its own workspace, if the user's config sets `layout = "workspace"`),
 - a detached watcher that closes its tab when the agent's whole chain of work is done, like Orca's worker tabs.
 
 Worktrees are never deleted automatically. At the end, you ask the user whether to remove them (step 8).
@@ -108,7 +108,7 @@ The watcher (`scripts/watch.py`, one per agent, detached) treats the chain as fi
 When all three first hold, it notifies the user and starts the countdown (default 120 s, `--grace`), showing it in the tab label (`name · closing 1:45`). Any change resets the countdown. When the countdown ends, the watcher:
 
 - copies the report to `~/.local/state/herdr-agents/runs/<run>/<name>.md`,
-- closes the agent's workspace and tab, which ends its terminal session,
+- closes the agent's tab (its workspace, with `layout = "workspace"`), which ends its terminal session,
 - keeps the worktree and branch on disk, including any uncommitted changes,
 - notifies the user.
 
@@ -117,11 +117,11 @@ It leaves the tab open and notifies the user when:
 - the agent exits without marking itself done (`name · exited`),
 - 12 hours pass without the chain finishing.
 
-It also notifies the user once each time the agent gets blocked on a dialog, and stops watching if someone else closes the workspace.
+It also notifies the user once each time the agent gets blocked on a dialog, and stops watching if someone else closes the tab.
 
 ## Checking on or stopping a run
 
-- State: `jq .state ~/.local/state/herdr-agents/runs/<run>/<name>.json`. Values: `running`, `tab_closed`, `worktree_removed`, `agent_exited_unfinished`, `workspace_closed_externally`, `watch_timeout`, `close_failed:<code>`, `start_failed`.
+- State: `jq .state ~/.local/state/herdr-agents/runs/<run>/<name>.json`. Values: `running`, `tab_closed`, `worktree_removed`, `agent_exited_unfinished`, `tab_closed_externally`, `watch_timeout`, `close_failed:<code>`, `start_failed`.
 - Watcher log: `~/.local/state/herdr-agents/runs/<run>/<name>.log`.
 - To keep a tab open, kill its watcher (`watcher_pid` in the JSON).
 - To talk to a running agent, use the herdr skill's `agent prompt`, `agent read`, and `agent wait` with its `pane_id` from the JSON. Don't use its name: herdr names are unique per session, and once an agent exits its name can belong to another run's agent.
@@ -130,6 +130,6 @@ It also notifies the user once each time the agent gets blocked on a dialog, and
 
 - Never remove a worktree without the user's yes. Never pass `--discard-changes` (or `--force` to any remove command) unless the user explicitly agreed to lose that worktree's flagged files, after seeing the warning.
 - Never answer an agent's approval, trust, or question dialog without the user's decision.
-- Only clean up workspaces and worktrees this skill created (the run's JSON files list them).
-- Creating the first worktree for a repo can make herdr open a workspace for the main checkout too. Leave it; it's the user's.
+- Only clean up tabs, workspaces, and worktrees this skill created (the run's JSON files list them).
+- With `layout = "workspace"`, creating the first worktree for a repo can make herdr open a workspace for the main checkout too. Leave it; it's the user's.
 - The script adds `/.herdr-agent/` to the repo's `.git/info/exclude` so the report and done files never show up in `git status` or get committed.

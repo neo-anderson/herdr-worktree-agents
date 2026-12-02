@@ -35,7 +35,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hwa_common import MARKER_DIR, git, herdr, now, run_dir, save_meta  # noqa: E402
+from hwa_common import MARKER_DIR, agent_tab_open, git, now, run_dir, save_meta  # noqa: E402
 
 # Ignored paths that are safe to lose: caches, dependencies, build tooling state.
 DISPOSABLE = {
@@ -112,20 +112,7 @@ def summarize(files):
 
 
 def tab_open(meta):
-    """True if the agent's workspace is still open. Workspace IDs are only unique
-    within one herdr session, so also confirm a pane in it sits in the worktree."""
-    ws = herdr("workspace", "get", meta["workspace_id"], check=False)
-    if "error" in ws:
-        return False
-    panes = herdr("pane", "list", "--workspace", meta["workspace_id"], check=False)
-    if "error" in panes:
-        return True  # can't tell; err on the side of keeping it
-    root = os.path.realpath(meta["worktree_path"])
-    for p in panes.get("panes", []):
-        cwd = os.path.realpath(p.get("cwd") or "")
-        if cwd == root or cwd.startswith(root + os.sep):
-            return True
-    return False
+    return agent_tab_open(meta)
 
 
 def inspect(meta):

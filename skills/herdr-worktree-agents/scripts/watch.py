@@ -9,7 +9,7 @@ The chain counts as finished only while ALL of these hold:
     agent, other than ones that existed before it got its task.
 When they first all hold, a countdown starts (default 120 s) and is shown in the
 tab label. Any change resets it. When it expires, the watcher saves the report
-and closes the agent's workspace and tab, which ends its terminal session. The
+and closes the agent's tab (or its workspace, with layout "workspace"), which ends its terminal session. The
 worktree and branch stay on disk; cleanup.py removes them once the user agrees.
 """
 
@@ -22,7 +22,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hwa_common import HerdrError, herdr, load_meta, now, save_meta  # noqa: E402
+from hwa_common import HerdrError, agent_tab_open, close_agent_tab, herdr, load_meta, now, save_meta  # noqa: E402
 
 POLL = 5
 SHELL_CMD = re.compile(r"^(\S*/)?(ba|z|da|k|fi)?sh\s+(-\w*c\w*)\s")
@@ -65,11 +65,6 @@ def command_shells(pane_id):
     return found
 
 
-def workspace_exists(ws_id):
-    res = herdr("workspace", "get", ws_id, check=False)
-    return "error" not in res
-
-
 def agent_status(pane_id):
     # Target the pane, not the name: names are unique per herdr session, and
     # after this agent exits its name can belong to another run's agent.
@@ -80,7 +75,7 @@ def agent_status(pane_id):
 
 
 def close_tab(meta):
-    """Save the report and close the agent's workspace. The worktree stays on disk."""
+    """Save the report and close the agent's tab. The worktree stays on disk."""
     name, path = meta["name"], meta["worktree_path"]
     marker = os.path.dirname(meta["done_path"])
     if os.path.exists(meta["report_path"]):
@@ -89,13 +84,13 @@ def close_tab(meta):
     shutil.rmtree(marker, ignore_errors=True)
 
     try:
-        herdr("workspace", "close", meta["workspace_id"])
+        close_agent_tab(meta)
     except HerdrError as e:
         meta["state"] = f"close_failed:{e.code}"
         save_meta(meta)
         set_label(meta, f"{name} · close failed")
         notify(f"{name}: could not close tab", e.message, "request")
-        log(f"workspace close failed: {e}")
+        log(f"tab close failed: {e}")
         return
     meta["state"] = "tab_closed"
     meta["tab_closed_at"] = now()
@@ -117,7 +112,7 @@ def main():
     deadline = time.time() + a.max_hours * 3600
     countdown_end = None
     was_blocked = False
-    log(f"watching {name} in {meta['workspace_id']} ({meta['worktree_path']})")
+    log(f"watching {name} in {meta['tab_id']} ({meta['worktree_path']})")
 
     while True:
         if time.time() > deadline:
@@ -127,10 +122,10 @@ def main():
                    "request")
             log("max watch time reached; leaving everything in place")
             return
-        if not workspace_exists(meta["workspace_id"]):
-            meta["state"] = "workspace_closed_externally"
+        if not agent_tab_open(meta):
+            meta["state"] = "tab_closed_externally"
             save_meta(meta)
-            log("workspace is gone (closed by someone else); stopping")
+            log("tab is gone (closed by someone else); stopping")
             return
 
         status = agent_status(meta["pane_id"])

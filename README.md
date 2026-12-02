@@ -1,6 +1,6 @@
 # herdr-worktree-agents
 
-**Every agent gets its own paddock.** This skill gives each coding agent its own git worktree and its own [herdr](https://github.com/herdrdev/herdr) workspace and tab. When the agent's work is truly done, its tab closes on its own, and your main agent asks you before deleting any worktrees.
+**Every agent gets its own paddock.** This skill gives each coding agent its own git worktree, opened as its own tab in your [herdr](https://github.com/herdrdev/herdr) workspace. When the agent's work is truly done, its tab closes on its own, and your main agent asks you before deleting any worktrees.
 
 It's an agent skill for herdr, the terminal multiplexer for coding agents. If you've used Orca's worker flow, where Claude or Codex runs in its own worktree and reports back, this is the same idea for herdr. Like Orca's Orchestrator V3, it closes each worker's tab two minutes after the worker finishes, which frees the terminal and keeps your workspace tidy.
 
@@ -17,7 +17,7 @@ It's an agent skill for herdr, the terminal multiplexer for coding agents. If yo
 Ask your agent for something like "review PR 42 with Claude and Codex, each in its own worktree." For each agent, the skill:
 
 1. creates its own git worktree on its own branch,
-2. opens that worktree as its own herdr workspace and tab, named after the agent,
+2. opens that worktree as a new tab in your current herdr workspace, named after the agent,
 3. starts the agent there and sends it the task,
 4. watches it, and closes the tab 2 minutes after the agent's whole chain of work is finished, including any subagents and background tasks,
 5. at the end, asks you whether to remove the worktrees it created.
@@ -55,6 +55,8 @@ To make it the default way your agent starts other agents through herdr, opt in:
 # ~/.config/herdr-worktree-agents/config.toml
 default_for_agents = true
 ```
+
+If you'd rather give each agent its own herdr workspace instead of a tab, set `layout = "workspace"` in the same file. herdr then creates the worktree itself (`herdr worktree create`), shows each agent as its own sidebar entry, and also opens a workspace for the repo's main checkout.
 
 ### Requirements
 
@@ -101,7 +103,7 @@ Once all three hold, the tab name shows a countdown (`claude-pr42 · closing 1:4
 When the countdown ends, the watcher:
 
 - copies the report to `~/.local/state/herdr-agents/runs/<run>/<name>.md`,
-- closes the agent's herdr workspace and tab, which ends its terminal session,
+- closes the agent's tab, which ends its terminal session,
 - keeps the worktree and branch on disk, including any uncommitted changes,
 - notifies you.
 
@@ -133,11 +135,11 @@ python3 <skill-dir>/scripts/cleanup.py --run <run> --remove   # remove the ones 
 
 ## What it changes on your machine
 
-- **Worktrees** under `~/.herdr/worktrees/<repo>/`, managed by herdr. To put them somewhere else, set `worktree_root = "/path"` in `~/.config/herdr-worktree-agents/config.toml`, or the `HWA_WORKTREE_ROOT` environment variable. Worktrees then go in `<root>/<repo>/<branch>`.
+- **Worktrees** under `~/.herdr/worktrees/<repo>/`, created with `git worktree add`. To put them somewhere else, set `worktree_root = "/path"` in `~/.config/herdr-worktree-agents/config.toml`, or the `HWA_WORKTREE_ROOT` environment variable. Worktrees then go in `<root>/<repo>/<branch>`.
 - **Branches** named `herdr/<run>-<name>` in your repo. When you approve cleanup, branches without new commits are deleted.
 - **One line, `/.herdr-agent/`, in each repo's `.git/info/exclude`**, so the agent's report and done files never show up in `git status` or get committed. This file is local to your clone and is never pushed.
 - **State and logs** in `~/.local/state/herdr-agents/runs/` (or `$XDG_STATE_HOME`).
-- **A workspace for your main checkout.** When the first worktree of a repo is created, herdr opens a workspace for the main checkout too, if one isn't open already. The skill leaves it alone.
+- **Tabs in your current workspace.** Each agent's tab opens next to yours and closes when the agent is done. Closing your workspace closes any agent tabs still in it; their worktrees stay on disk.
 - **Folder trust.** The first time Claude or Codex opens a worktree of a repo it hasn't trusted, it asks whether to trust the folder. The skill stops and asks you. Both tools save trust at the main repo root, so this happens once per repo.
 
 ## Limits

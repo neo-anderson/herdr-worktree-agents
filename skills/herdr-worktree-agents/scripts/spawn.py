@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Start one coding agent in its own herdr worktree workspace, then watch it.
+"""Start one coding agent in its own git worktree and herdr tab, then watch it.
 
-Creates a git worktree (herdr opens it as its own workspace with one tab),
+Creates a git worktree and opens it as a new tab in the caller's herdr
+workspace (layout "tab", the default) or as its own workspace (layout
+"workspace", via `herdr worktree create`),
 starts the agent there, sends the task plus a completion contract, and launches
 a detached watcher (watch.py) that closes the agent's tab after its whole chain
 of work is finished and a grace countdown expires. The worktree is kept;
@@ -30,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hwa_common import (  # noqa: E402
     MARKER_DIR,
     HerdrError,
+    close_agent_tab,
     git,
     herdr,
     load_config,
@@ -137,7 +140,7 @@ def undo_failed_start(meta, err):
     command can be rerun. Anything unexpected on disk is left in place."""
     meta["state"] = "start_failed"
     meta["start_error"] = f"{err.code}: {err.message}"
-    herdr("workspace", "close", meta["workspace_id"], check=False)
+    close_agent_tab(meta, check=False)
     path, repo = meta["worktree_path"], meta["repo"]
     shutil.rmtree(os.path.join(path, MARKER_DIR), ignore_errors=True)
     if os.path.isdir(path) and not git(path, "status", "--porcelain", "--ignored", check=False):
@@ -212,8 +215,8 @@ def main():
         status = agent_status(meta["pane_id"])
         if status is None:
             fail("no agent is running in its pane any more. Close its tab with "
-                 f"`herdr workspace close {meta['workspace_id']}`, then spawn again "
-                 "with a new name.", 1, workspace_id=meta["workspace_id"])
+                 f"`herdr tab close {meta['tab_id']}`, then spawn again "
+                 "with a new name.", 1, tab_id=meta["tab_id"])
         if status == "blocked":
             fail("agent is still blocked; resolve the dialog first", 3, pane_id=meta["pane_id"])
         send_prompt_and_watch(meta)
@@ -242,20 +245,43 @@ def main():
     ensure_excluded(repo)
     config = load_config()
 
-    create = ["worktree", "create", "--cwd", repo, "--branch", branch, "--base", base_sha,
-              "--label", a.name, "--no-focus"]
-    # Optional: put worktrees under <root>/<repo>/<branch-slug> instead of herdr's default.
+    layout = config.get("layout", "tab")
+    if layout not in ("tab", "workspace"):
+        fail(f"config layout must be \"tab\" or \"workspace\", not {layout!r}", 2)
+    # Worktrees go under <root>/<repo>/<branch-slug>; the default root matches herdr's.
     root = os.environ.get("HWA_WORKTREE_ROOT") or config.get("worktree_root")
-    if root:
-        create += ["--path", os.path.join(os.path.abspath(os.path.expanduser(root)),
-                                          os.path.basename(repo), branch.replace("/", "-"))]
-    res = herdr(*create)
-    ws = res["workspace"]
-    path = res["worktree"]["path"]
+    path = os.path.join(os.path.abspath(os.path.expanduser(root or "~/.herdr/worktrees")),
+                        os.path.basename(repo), branch.replace("/", "-"))
+
+    if layout == "tab":
+        # A new tab in the caller's workspace, opened in a plain git worktree.
+        caller_ws = os.environ.get("HERDR_WORKSPACE_ID")
+        if not caller_ws:
+            fail("HERDR_WORKSPACE_ID is not set, so there is no workspace to add a tab to", 2)
+        if os.path.exists(path):
+            fail(f"worktree path already exists: {path}", 1)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        git(repo, "worktree", "add", "-b", branch, path, base_sha)
+        try:
+            res = herdr("tab", "create", "--workspace", caller_ws, "--cwd", path,
+                        "--label", a.name, "--no-focus")
+        except HerdrError:
+            git(repo, "worktree", "remove", path, check=False)
+            git(repo, "branch", "-D", branch, check=False)
+            raise
+        ws_id = res["tab"]["workspace_id"]
+    else:
+        create = ["worktree", "create", "--cwd", repo, "--branch", branch, "--base", base_sha,
+                  "--label", a.name, "--no-focus"]
+        if root:
+            create += ["--path", path]
+        res = herdr(*create)
+        ws_id = res["workspace"]["workspace_id"]
+        path = res["worktree"]["path"]
     meta = {
         "run_id": a.run, "name": a.name, "kind": a.kind, "repo": repo, "branch": branch,
         "base_sha": base_sha, "pr": a.pr, "worktree_path": path,
-        "workspace_id": ws["workspace_id"], "tab_id": res["tab"]["tab_id"],
+        "layout": layout, "workspace_id": ws_id, "tab_id": res["tab"]["tab_id"],
         "pane_id": res["root_pane"]["pane_id"], "grace": a.grace,
         "prompt_file": prompt_file,
         "report_path": os.path.join(path, MARKER_DIR, "report.md"),

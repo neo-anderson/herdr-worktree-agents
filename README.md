@@ -2,9 +2,9 @@
 
 **Every agent gets its own paddock.** This skill gives each coding agent its own git worktree, opened as its own [herdr](https://github.com/herdrdev/herdr) workspace. When the agent's work is truly done, its workspace closes on its own, and your main agent asks you before deleting any worktrees.
 
-It's an agent skill for herdr, the terminal multiplexer for coding agents. If you've used Orca's worker flow, where Claude or Codex runs in its own worktree and reports back, this is the same idea for herdr. Like Orca's Orchestrator V3, it closes each worker's tab two minutes after the worker finishes, which frees the terminal and keeps your workspace tidy.
+It's an agent skill for herdr, the terminal multiplexer for coding agents. If you've used Orca's worker flow, where Claude or Codex runs in its own worktree and reports back, this is the same idea for herdr. Like Orca's Orchestrator V3, it closes each worker's workspace two minutes after the worker finishes, which frees the terminal and keeps your workspace tidy.
 
-![A main Claude agent starts Sonnet and Codex reviewers in their own herdr tabs. The Sonnet tab counts down and closes, then the main agent sums up both reviews and asks whether to remove the worktrees.](docs/demo.gif)
+![A main Claude agent starts Sonnet and Codex reviewers in their own herdr workspaces. The Sonnet workspace counts down and closes, then the main agent sums up both reviews and asks whether to remove the worktrees.](docs/demo.gif)
 
 **What it's good for:**
 
@@ -77,9 +77,9 @@ To open agents as tabs in your current workspace instead, set `layout = "tab"` i
 
 ## YOLO mode (recommended)
 
-Agents started with their normal approval prompts will often stop and wait for you to approve a command. That happens in a tab you aren't looking at, so work stalls until you notice the notification and switch over.
+Agents started with their normal approval prompts will often stop and wait for you to approve a command. That happens in a workspace you aren't looking at, so work stalls until you notice the notification and switch over.
 
-**Turning on YOLO mode makes the whole flow much smoother.** Agents then run start to finish without stopping, and their tabs close as soon as they're done. To turn it on for every run:
+**Turning on YOLO mode makes the whole flow much smoother.** Agents then run start to finish without stopping, and their workspaces close as soon as they're done. To turn it on for every run:
 
 ```toml
 # ~/.config/herdr-worktree-agents/config.toml
@@ -105,18 +105,18 @@ An agent's status alone isn't enough. herdr can show an agent as idle while a ba
 2. **herdr shows the agent as idle or done.**
 3. **No command shells are running under the agent.** These are processes such as `zsh -c ...` or `bash -lc ...`, which is how Claude Code and Codex run commands, including background ones. Shells that existed before the task started don't count.
 
-Once all three hold, the tab name shows a countdown (`claude-pr42 · closing 1:45`) and herdr shows a notification. If anything changes, for example the agent starts working again, the countdown resets.
+Once all three hold, the agent's label shows a countdown (`claude-pr42 · closing 1:45`) and herdr shows a notification. If anything changes, for example the agent starts working again, the countdown resets.
 
 ## What happens when an agent finishes
 
 When the countdown ends, the watcher:
 
 - copies the report to `~/.local/state/herdr-agents/runs/<run>/<name>.md`,
-- closes the agent's tab, which ends its terminal session,
+- closes the agent's workspace (or tab, in tab layout), which ends its terminal session,
 - keeps the worktree and branch on disk, including any uncommitted changes,
 - notifies you.
 
-If the agent exits without marking itself done, or 12 hours pass without the work finishing, the tab stays open and you get a notification.
+If the agent exits without marking itself done, or 12 hours pass without the work finishing, the workspace stays open and you get a notification.
 
 ## Removing worktrees: always your call
 
@@ -131,7 +131,7 @@ Once the agents are done, your main agent lists what's left and asks whether to 
 
 Nothing is removed until you say yes. Even then, the cleanup script:
 
-- skips any worktree whose tab is still open,
+- skips any worktree whose agent workspace or tab is still open,
 - skips worktrees with files at risk, unless you explicitly agreed to lose them,
 - deletes a branch only if it has no new commits. Branches with commits are always kept.
 
@@ -153,8 +153,8 @@ python3 <skill-dir>/scripts/cleanup.py --run <run> --remove   # remove the ones 
 
 ## Limits
 
-- **Subagent tracking relies on the agent keeping its promise.** Background shell commands are detected directly. In-process subagents are not visible from outside, so the watcher depends on the agent creating the done file only when they're finished. If an agent never creates the file, its tab stays open.
-- **The background-task check depends on how agents run commands today.** If Claude Code or Codex stop running commands as shell child processes, that check would miss them. The done file still keeps the tab from closing early in that case.
+- **Subagent tracking relies on the agent keeping its promise.** Background shell commands are detected directly. In-process subagents are not visible from outside, so the watcher depends on the agent creating the done file only when they're finished. If an agent never creates the file, its workspace stays open.
+- **The background-task check depends on how agents run commands today.** If Claude Code or Codex stop running commands as shell child processes, that check would miss them. The done file still keeps the workspace from closing early in that case.
 - **`--pr` is GitHub-only.** It fetches `pull/<n>/head` from a remote (default `origin`; change it with `--remote`). On other hosts, pass `--base <ref>` instead.
 
 ## Checking on a run
@@ -164,7 +164,7 @@ jq .state ~/.local/state/herdr-agents/runs/<run>/<name>.json   # running, tab_cl
 cat ~/.local/state/herdr-agents/runs/<run>/<name>.log
 ```
 
-To keep a tab open, kill its watcher (`watcher_pid` in the same JSON file).
+To keep an agent's workspace open, kill its watcher (`watcher_pid` in the same JSON file).
 
 ## License
 

@@ -8,7 +8,7 @@ remove the ones they approve.
 
   cleanup.py --run <run-id>                      # list (default)
   cleanup.py --run <run-id> --remove             # remove worktrees with nothing to lose
-  cleanup.py --run <run-id> --remove --name a b  # only these agents
+  cleanup.py --run <run-id> --remove --name a b  # only these agents (or --name a --name b)
   cleanup.py ... --remove --discard-changes      # also remove ones holding files
 
 Output is JSON when piped (for agents) and a colored summary in a terminal.
@@ -217,7 +217,10 @@ def human(run, agents, color):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True)
-    ap.add_argument("--name", nargs="*", help="limit to these agents")
+    # extend, not the default store: a repeated --name must add to the list, not
+    # replace it. nargs="+" so a bare --name is an error instead of "every agent".
+    ap.add_argument("--name", nargs="+", action="extend",
+                    help="limit to these agents; repeat the flag or list several names")
     ap.add_argument("--remove", action="store_true")
     ap.add_argument("--discard-changes", action="store_true")
     fmt = ap.add_mutually_exclusive_group()
@@ -231,6 +234,11 @@ def main():
             m = json.load(fh)
         if not a.name or m["name"] in a.name:
             metas.append(m)
+    unknown = sorted(set(a.name or []) - {m["name"] for m in metas})
+    if unknown:
+        # Fail before removing anything, so a typo can't leave a partial cleanup.
+        print(json.dumps({"ok": False, "error": f"no agent named {', '.join(unknown)} in run {a.run}"}))
+        sys.exit(1)
     if not metas:
         print(json.dumps({"ok": False, "error": f"no agents found for run {a.run}"}))
         sys.exit(1)

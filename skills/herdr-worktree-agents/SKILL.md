@@ -1,6 +1,6 @@
 ---
 name: herdr-worktree-agents
-description: "Start coding agents (Claude, Codex, or any herdr agent kind) through herdr, each in its own git worktree, opened as a new tab in the current herdr workspace. A watcher closes the tab 2 minutes after the agent's whole chain of work (including subagents and background tasks) is finished, and worktrees are kept until the user agrees to remove them. Use when the user asks for agents in their own worktrees, tabs, or workspaces, for a bake-off, or names this skill. Also load it whenever the user asks to run, spawn, or start agents in herdr (e.g. 'review this PR with Sonnet and Codex'): step 1 checks the user's config, and unless they opted in with `default_for_agents = true`, you go back to the herdr skill's sibling-pane default. Requires HERDR_ENV=1."
+description: "Start coding agents (Claude, Codex, or any herdr agent kind) through herdr, each in its own git worktree, opened as its own herdr workspace (or, if the user's config sets `layout = \"tab\"`, as a new tab in the current workspace). A watcher closes it 2 minutes after the agent's whole chain of work (including subagents and background tasks) is finished, and worktrees are kept until the user agrees to remove them. Use when the user asks for agents in their own worktrees, tabs, or workspaces, for a bake-off, or names this skill. Also load it whenever the user asks to run, spawn, or start agents in herdr (e.g. 'review this PR with Sonnet and Codex'): step 1 checks the user's config, and unless they opted in with `default_for_agents = true`, you go back to the herdr skill's sibling-pane default. Requires HERDR_ENV=1."
 ---
 
 # Agents in their own herdr worktrees
@@ -8,8 +8,8 @@ description: "Start coding agents (Claude, Codex, or any herdr agent kind) throu
 Each agent this skill starts gets:
 
 - its own branch and git worktree, so agents never share files with each other or with the user's checkout,
-- its own tab in the user's current herdr workspace, labeled with the agent's name (or its own workspace, if the user's config sets `layout = "workspace"`),
-- a detached watcher that closes its tab when the agent's whole chain of work is done, like Orca's worker tabs.
+- its own herdr workspace, which the sidebar shows as a branch under its repo (or, if the user's config sets `layout = "tab"`, a tab in the user's current workspace, labeled with the agent's name),
+- a detached watcher that closes its workspace or tab when the agent's whole chain of work is done, like Orca's worker tabs.
 
 Worktrees are never deleted automatically. At the end, you ask the user whether to remove them (step 8).
 
@@ -131,5 +131,5 @@ It also notifies the user once each time the agent gets blocked on a dialog, and
 - Never remove a worktree without the user's yes. Never pass `--discard-changes` (or `--force` to any remove command) unless the user explicitly agreed to lose that worktree's flagged files, after seeing the warning.
 - Never answer an agent's approval, trust, or question dialog without the user's decision.
 - Only clean up tabs, workspaces, and worktrees this skill created (the run's JSON files list them).
-- With `layout = "workspace"`, creating the first worktree for a repo can make herdr open a workspace for the main checkout too. Leave it; it's the user's.
+- With the default workspace layout, creating the first worktree for a repo can make herdr open a workspace for the main checkout too. Leave it; it's the user's.
 - The script adds `/.herdr-agent/` to the repo's `.git/info/exclude` so the report and done files never show up in `git status` or get committed.

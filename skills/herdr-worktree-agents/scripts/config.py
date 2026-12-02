@@ -5,8 +5,10 @@
                       herdr. false (default): use it only when the user asks for
                       agents in their own worktrees or tabs; otherwise the herdr
                       skill's sibling panes apply.
-  layout              "tab" (default): each agent gets a new tab in your current
-                      workspace. "workspace": each gets its own herdr workspace.
+  layout              "workspace" (default): each agent gets its own herdr
+                      workspace, shown in the sidebar as a branch under its
+                      repo. "tab": each gets a new tab in your current
+                      workspace, which keeps the sidebar short.
   yolo                start agents without approval prompts (default false).
   worktree_root       where worktrees go (default: herdr's ~/.herdr/worktrees).
 
@@ -29,7 +31,7 @@ except Exception as e:  # malformed TOML: report it, fall back to defaults
 
 out = {
     "default_for_agents": bool(cfg.get("default_for_agents", False)),
-    "layout": cfg.get("layout", "tab"),
+    "layout": cfg.get("layout", "workspace"),
     "yolo": bool(cfg.get("yolo", False)),
     "worktree_root": os.environ.get("HWA_WORKTREE_ROOT") or cfg.get("worktree_root"),
     "config_path": CONFIG_PATH,

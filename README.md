@@ -1,6 +1,6 @@
 # herdr-worktree-agents
 
-**Every agent gets its own paddock.** This skill gives each coding agent its own git worktree, opened as its own tab in your [herdr](https://github.com/herdrdev/herdr) workspace. When the agent's work is truly done, its tab closes on its own, and your main agent asks you before deleting any worktrees.
+**Every agent gets its own paddock.** This skill gives each coding agent its own git worktree, opened as its own [herdr](https://github.com/herdrdev/herdr) workspace. When the agent's work is truly done, its workspace closes on its own, and your main agent asks you before deleting any worktrees.
 
 It's an agent skill for herdr, the terminal multiplexer for coding agents. If you've used Orca's worker flow, where Claude or Codex runs in its own worktree and reports back, this is the same idea for herdr. Like Orca's Orchestrator V3, it closes each worker's tab two minutes after the worker finishes, which frees the terminal and keeps your workspace tidy.
 
@@ -17,9 +17,9 @@ It's an agent skill for herdr, the terminal multiplexer for coding agents. If yo
 Ask your agent for something like "review PR 42 with Claude and Codex, each in its own worktree." For each agent, the skill:
 
 1. creates its own git worktree on its own branch,
-2. opens that worktree as a new tab in your current herdr workspace, named after the agent,
+2. opens that worktree as its own herdr workspace, which the sidebar shows as a branch under your repo,
 3. starts the agent there and sends it the task,
-4. watches it, and closes the tab 2 minutes after the agent's whole chain of work is finished, including any subagents and background tasks,
+4. watches it, and closes the workspace 2 minutes after the agent's whole chain of work is finished, including any subagents and background tasks,
 5. at the end, asks you whether to remove the worktrees it created.
 
 Agents never share files with each other or with your checkout. Nothing on disk is deleted without your yes.
@@ -27,13 +27,13 @@ Agents never share files with each other or with your checkout. Nothing on disk 
 ```mermaid
 flowchart TD
     ask(["You: review PR 42 with Claude and Codex"]) --> main["Main agent"]
-    main -->|one per agent| wt["New worktree and branch,<br/>opened as its own herdr tab"]
+    main -->|one per agent| wt["New worktree and branch,<br/>opened in its own herdr workspace"]
     wt --> work["Agent works, including<br/>subagents and background tasks"]
     work --> check{"Marked done, idle,<br/>and nothing running<br/>in the background?"}
     check -->|not yet| work
-    check -->|yes| countdown["Tab label counts down 2:00"]
+    check -->|yes| countdown["Label counts down 2:00"]
     countdown -->|agent starts working again| work
-    countdown -->|time is up| close["Report saved, tab closed,<br/>worktree kept"]
+    countdown -->|time is up| close["Report saved, workspace closed,<br/>worktree kept"]
     close --> synth["Main agent sums up the findings"]
     synth --> q{"You: remove the worktrees?<br/>⚠️ warns about files that would be lost"}
     q -->|yes| rm["Worktrees removed;<br/>branches with commits kept"]
@@ -56,7 +56,16 @@ To make it the default way your agent starts other agents through herdr, opt in:
 default_for_agents = true
 ```
 
-If you'd rather give each agent its own herdr workspace instead of a tab, set `layout = "workspace"` in the same file. herdr then creates the worktree itself (`herdr worktree create`), shows each agent as its own sidebar entry, and also opens a workspace for the repo's main checkout.
+### Workspaces or tabs
+
+By default, each agent gets its own herdr workspace. herdr creates the worktree itself (`herdr worktree create`), so the sidebar shows each agent as a branch nested under its repo. The first time, herdr also opens a workspace for the repo's main checkout.
+
+To open agents as tabs in your current workspace instead, set `layout = "tab"` in the same file.
+
+| Layout | Use it when |
+|---|---|
+| `workspace` (default) | You want to see at a glance which agents are running and on which branch. Best when your main agent runs inside the repo, or you run a few agents at a time. |
+| `tab` | You run many agents, or start them from a folder that isn't a git repo, and want a short sidebar. Agents appear as tabs next to yours; the sidebar doesn't show their branches. |
 
 ### Requirements
 
@@ -135,11 +144,11 @@ python3 <skill-dir>/scripts/cleanup.py --run <run> --remove   # remove the ones 
 
 ## What it changes on your machine
 
-- **Worktrees** under `~/.herdr/worktrees/<repo>/`, created with `git worktree add`. To put them somewhere else, set `worktree_root = "/path"` in `~/.config/herdr-worktree-agents/config.toml`, or the `HWA_WORKTREE_ROOT` environment variable. Worktrees then go in `<root>/<repo>/<branch>`.
+- **Worktrees** under `~/.herdr/worktrees/<repo>/`, created by herdr (or with `git worktree add` in tab layout). To put them somewhere else, set `worktree_root = "/path"` in `~/.config/herdr-worktree-agents/config.toml`, or the `HWA_WORKTREE_ROOT` environment variable. Worktrees then go in `<root>/<repo>/<branch>`.
 - **Branches** named `herdr/<run>-<name>` in your repo. When you approve cleanup, branches without new commits are deleted.
 - **One line, `/.herdr-agent/`, in each repo's `.git/info/exclude`**, so the agent's report and done files never show up in `git status` or get committed. This file is local to your clone and is never pushed.
 - **State and logs** in `~/.local/state/herdr-agents/runs/` (or `$XDG_STATE_HOME`).
-- **Tabs in your current workspace.** Each agent's tab opens next to yours and closes when the agent is done. Closing your workspace closes any agent tabs still in it; their worktrees stay on disk.
+- **A herdr workspace per agent**, plus one for the repo's main checkout if none is open. Agent workspaces close when the agent is done; the main-checkout workspace is yours to keep or close. In tab layout, agent tabs open in your current workspace instead, and closing that workspace closes any still open; their worktrees stay on disk.
 - **Folder trust.** The first time Claude or Codex opens a worktree of a repo it hasn't trusted, it asks whether to trust the folder. The skill stops and asks you. Both tools save trust at the main repo root, so this happens once per repo.
 
 ## Limits

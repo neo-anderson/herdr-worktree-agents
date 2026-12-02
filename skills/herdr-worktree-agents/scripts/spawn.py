@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Start one coding agent in its own git worktree and herdr tab, then watch it.
+"""Start one coding agent in its own git worktree and herdr workspace or tab, then watch it.
 
-Creates a git worktree and opens it as a new tab in the caller's herdr
-workspace (layout "tab", the default) or as its own workspace (layout
-"workspace", via `herdr worktree create`),
+Creates a git worktree and opens it as its own herdr workspace (layout
+"workspace", the default, via `herdr worktree create`) or as a new tab in the
+caller's workspace (layout "tab"),
 starts the agent there, sends the task plus a completion contract, and launches
 a detached watcher (watch.py) that closes the agent's tab after its whole chain
 of work is finished and a grace countdown expires. The worktree is kept;
@@ -245,7 +245,7 @@ def main():
     ensure_excluded(repo)
     config = load_config()
 
-    layout = config.get("layout", "tab")
+    layout = config.get("layout", "workspace")
     if layout not in ("tab", "workspace"):
         fail(f"config layout must be \"tab\" or \"workspace\", not {layout!r}", 2)
     # Worktrees go under <root>/<repo>/<branch-slug>; the default root matches herdr's.
